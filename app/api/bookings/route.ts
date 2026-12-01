@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { calculateBookingTotals, validateBookingDates } from '@/lib/booking-utils'
 
 interface CreateBookingPayload {
   vehicleId?: string
@@ -9,8 +10,6 @@ interface CreateBookingPayload {
   pickupLocation?: string
   agreePhysicalIds?: boolean
 }
-
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 export async function POST(request: Request) {
   try {
@@ -51,39 +50,10 @@ export async function POST(request: Request) {
       )
     }
 
-    if (!DATE_REGEX.test(startDate) || !DATE_REGEX.test(endDate)) {
-      return NextResponse.json(
-        { error: 'Format tanggal tidak valid.' },
-        { status: 400 }
-      )
+    const dateValidationError = validateBookingDates(startDate, endDate)
+    if (dateValidationError) {
+      return NextResponse.json({ error: dateValidationError }, { status: 400 })
     }
-
-    const start = new Date(`${startDate}T00:00:00Z`)
-    const end = new Date(`${endDate}T00:00:00Z`)
-    const todayStr = new Date().toISOString().split('T')[0]
-
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      return NextResponse.json(
-        { error: 'Tanggal tidak valid.' },
-        { status: 400 }
-      )
-    }
-
-    if (startDate < todayStr) {
-      return NextResponse.json(
-        { error: 'Tanggal mulai sewa tidak boleh di masa lalu.' },
-        { status: 400 }
-      )
-    }
-
-    if (end < start) {
-      return NextResponse.json(
-        { error: 'Tanggal selesai harus sama atau setelah tanggal mulai sewa.' },
-        { status: 400 }
-      )
-    }
-
-    const totalDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1
 
     const { data: vehicle, error: vehicleError } = await supabase
       .from('vehicles')
@@ -128,10 +98,13 @@ export async function POST(request: Request) {
       )
     }
 
-    const dailyRate = Number(vehicle.daily_rate) || 0
-    const depositAmount = serviceType === 'self_drive' ? Number(vehicle.deposit_amount) || 0 : 0
-    const basePrice = totalDays * dailyRate
-    const grandTotal = basePrice + depositAmount
+    const { totalDays, basePrice, depositAmount, grandTotal } = calculateBookingTotals({
+      dailyRate: Number(vehicle.daily_rate) || 0,
+      depositAmount: Number(vehicle.deposit_amount) || 0,
+      serviceType,
+      startDate,
+      endDate,
+    })
 
     const vendorAddress = Array.isArray(vehicle.vendors)
       ? vehicle.vendors[0]?.address

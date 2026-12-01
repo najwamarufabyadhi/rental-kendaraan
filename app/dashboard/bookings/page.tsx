@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
+import { RealtimeBookingNotifier } from '@/components/RealtimeBookingNotifier'
 
 interface CustomerBooking {
   id: string
@@ -48,6 +49,7 @@ export default function CustomerBookingsPage() {
   const [loading, setLoading] = useState(true)
   const [uploadingId, setUploadingId] = useState<string | null>(null)
   const [userName, setUserName] = useState<string>('')
+  const [userId, setUserId] = useState<string | null>(null)
 
   // State Modal Pembatalan Pesanan
   const [cancellingBooking, setCancellingBooking] = useState<CustomerBooking | null>(null)
@@ -60,43 +62,44 @@ export default function CustomerBookingsPage() {
   const [reviewComment, setReviewComment] = useState('')
   const [reviewLoading, setReviewLoading] = useState(false)
 
-  useEffect(() => {
-    const fetchMyBookings = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        router.push('/login')
-        return
-      }
-
-      setUserName(user.user_metadata?.full_name || 'Penyewa')
-
-      // Mengambil data pesanan milik user beserta detail kendaraan & vendornya
-      const { data, error } = await supabase
-        .from('bookings')
-        .select(`
-          *,
-          vehicles (
-            brand,
-            model,
-            plate_number,
-            category
-          ),
-          vendors (
-            business_name,
-            phone
-          )
-        `)
-        .eq('customer_id', user.id)
-        .order('created_at', { ascending: false })
-
-      if (!error && data) {
-        setBookings(data as unknown as CustomerBooking[])
-      }
-      setLoading(false)
+  const fetchMyBookings = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      router.push('/login')
+      return
     }
 
-    fetchMyBookings()
+    setUserId(user.id)
+    setUserName(user.user_metadata?.full_name || 'Penyewa')
+
+    // Mengambil data pesanan milik user beserta detail kendaraan & vendornya
+    const { data, error } = await supabase
+      .from('bookings')
+      .select(`
+        *,
+        vehicles (
+          brand,
+          model,
+          plate_number,
+          category
+        ),
+        vendors (
+          business_name,
+          phone
+        )
+      `)
+      .eq('customer_id', user.id)
+      .order('created_at', { ascending: false })
+
+    if (!error && data) {
+      setBookings(data as unknown as CustomerBooking[])
+    }
+    setLoading(false)
   }, [router, supabase])
+
+  useEffect(() => {
+    fetchMyBookings()
+  }, [fetchMyBookings])
 
   // Handler upload bukti transfer pembayaran
   const handleUploadPaymentProof = async (bookingId: string, file: File) => {
@@ -248,6 +251,11 @@ export default function CustomerBookingsPage() {
 
   return (
     <div className="min-h-screen bg-[#F0F4F9] text-slate-800 p-6 md:p-10">
+      <RealtimeBookingNotifier
+        role="customer"
+        filterId={userId}
+        onBookingChange={fetchMyBookings}
+      />
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Navigation & Title */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">

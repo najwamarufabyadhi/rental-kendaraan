@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
+import { RealtimeBookingNotifier } from '@/components/RealtimeBookingNotifier'
 
 interface CustomerProfile {
   id?: string
@@ -58,6 +59,7 @@ export default function VendorBookingsPage() {
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [vendorName, setVendorName] = useState<string>('')
+  const [vendorId, setVendorId] = useState<string | null>(null)
 
   // State untuk Modal Cek KYC Dokumen Penyewa
   const [selectedKycBooking, setSelectedKycBooking] = useState<VendorBooking | null>(null)
@@ -89,51 +91,52 @@ export default function VendorBookingsPage() {
   const [cancelReason, setCancelReason] = useState('')
   const [cancellingLoading, setCancellingLoading] = useState(false)
 
-  useEffect(() => {
-    const fetchVendorBookings = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        router.push('/login')
-        return
-      }
-
-      const { data: vendor } = await supabase
-        .from('vendors')
-        .select('*')
-        .eq('owner_id', user.id)
-        .maybeSingle()
-
-      if (!vendor) {
-        router.push('/vendor/dashboard')
-        return
-      }
-
-      setVendorName(vendor.business_name || 'Mitra RentalHub')
-
-      // Ambil pesanan masuk beserta data armada & data profil lengkap penyewa
-      const { data, error } = await supabase
-        .from('bookings')
-        .select(`
-          *,
-          vehicles (
-            brand,
-            model,
-            plate_number,
-            category
-          ),
-          profiles (*)
-        `)
-        .eq('vendor_id', vendor.id)
-        .order('created_at', { ascending: false })
-
-      if (!error && data) {
-        setBookings(data as unknown as VendorBooking[])
-      }
-      setLoading(false)
+  const fetchVendorBookings = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      router.push('/login')
+      return
     }
 
-    fetchVendorBookings()
+    const { data: vendor } = await supabase
+      .from('vendors')
+      .select('*')
+      .eq('owner_id', user.id)
+      .maybeSingle()
+
+    if (!vendor) {
+      router.push('/vendor/dashboard')
+      return
+    }
+
+    setVendorId(vendor.id)
+    setVendorName(vendor.business_name || 'Mitra RentalHub')
+
+    // Ambil pesanan masuk beserta data armada & data profil lengkap penyewa
+    const { data, error } = await supabase
+      .from('bookings')
+      .select(`
+        *,
+        vehicles (
+          brand,
+          model,
+          plate_number,
+          category
+        ),
+        profiles (*)
+      `)
+      .eq('vendor_id', vendor.id)
+      .order('created_at', { ascending: false })
+
+    if (!error && data) {
+      setBookings(data as unknown as VendorBooking[])
+    }
+    setLoading(false)
   }, [router, supabase])
+
+  useEffect(() => {
+    fetchVendorBookings()
+  }, [fetchVendorBookings])
 
   // Helper update status sederhana
   const handleUpdateStatus = async (
@@ -313,6 +316,11 @@ export default function VendorBookingsPage() {
 
   return (
     <div className="min-h-screen bg-[#F0F4F9] p-4 md:p-8 text-slate-800">
+      <RealtimeBookingNotifier
+        role="vendor"
+        filterId={vendorId}
+        onBookingChange={fetchVendorBookings}
+      />
       <div className="max-w-6xl mx-auto space-y-6">
 
         {/* Top Header Bar */}
