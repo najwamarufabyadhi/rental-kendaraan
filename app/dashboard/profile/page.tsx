@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
+import { resolveSensitiveDocumentUrl, uploadSensitiveDocument } from '@/lib/storage-utils'
 
 export default function CustomerProfilePage() {
   const router = useRouter()
@@ -66,9 +67,19 @@ export default function CustomerProfilePage() {
         setAddress(profile?.address || meta.address || '')
         setEmergencyName(profile?.emergency_name || meta.emergency_name || '')
         setEmergencyPhone(profile?.emergency_phone || meta.emergency_phone || '')
-        setKtpUrl(profile?.ktp_url || meta.ktp_url || null)
-        setSimAUrl(profile?.sim_a_url || meta.sim_a_url || null)
-        setSimCUrl(profile?.sim_c_url || meta.sim_c_url || null)
+        const rawKtp = profile?.ktp_url || meta.ktp_url || null
+        const rawSimA = profile?.sim_a_url || meta.sim_a_url || null
+        const rawSimC = profile?.sim_c_url || meta.sim_c_url || null
+
+        const [resolvedKtp, resolvedSimA, resolvedSimC] = await Promise.all([
+          resolveSensitiveDocumentUrl(supabase, rawKtp),
+          resolveSensitiveDocumentUrl(supabase, rawSimA),
+          resolveSensitiveDocumentUrl(supabase, rawSimC),
+        ])
+
+        setKtpUrl(resolvedKtp)
+        setSimAUrl(resolvedSimA)
+        setSimCUrl(resolvedSimC)
       } catch (err) {
         // Fallback ke user_metadata
         setFullName(meta.full_name || '')
@@ -76,9 +87,14 @@ export default function CustomerProfilePage() {
         setAddress(meta.address || '')
         setEmergencyName(meta.emergency_name || '')
         setEmergencyPhone(meta.emergency_phone || '')
-        setKtpUrl(meta.ktp_url || null)
-        setSimAUrl(meta.sim_a_url || null)
-        setSimCUrl(meta.sim_c_url || null)
+        const [resolvedKtp, resolvedSimA, resolvedSimC] = await Promise.all([
+          resolveSensitiveDocumentUrl(supabase, meta.ktp_url || null),
+          resolveSensitiveDocumentUrl(supabase, meta.sim_a_url || null),
+          resolveSensitiveDocumentUrl(supabase, meta.sim_c_url || null),
+        ])
+        setKtpUrl(resolvedKtp)
+        setSimAUrl(resolvedSimA)
+        setSimCUrl(resolvedSimC)
       }
 
       setLoading(false)
@@ -165,31 +181,22 @@ export default function CustomerProfilePage() {
       const fileExt = file.name.split('.').pop()
       const fileName = `kyc-${userId}-${docType}-${Date.now()}.${fileExt}`
 
-      // Upload ke bucket storage
-      const { error: uploadError } = await supabase.storage
-        .from('vehicle-images')
-        .upload(fileName, file)
-
-      if (uploadError) {
-        throw uploadError
-      }
-
-      const { data: publicData } = supabase.storage
-        .from('vehicle-images')
-        .getPublicUrl(fileName)
-
-      const url = publicData.publicUrl
+      const { storedRef, previewUrl } = await uploadSensitiveDocument(supabase, {
+        userId,
+        fileName,
+        file,
+      })
 
       const updatePayload: Record<string, string> = {}
       if (docType === 'ktp') {
-        setKtpUrl(url)
-        updatePayload.ktp_url = url
+        setKtpUrl(previewUrl)
+        updatePayload.ktp_url = storedRef
       } else if (docType === 'sim_a') {
-        setSimAUrl(url)
-        updatePayload.sim_a_url = url
+        setSimAUrl(previewUrl)
+        updatePayload.sim_a_url = storedRef
       } else if (docType === 'sim_c') {
-        setSimCUrl(url)
-        updatePayload.sim_c_url = url
+        setSimCUrl(previewUrl)
+        updatePayload.sim_c_url = storedRef
       }
 
       await syncProfileData(updatePayload)

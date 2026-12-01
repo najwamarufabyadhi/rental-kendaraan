@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
 import { RealtimeBookingNotifier } from '@/components/RealtimeBookingNotifier'
+import { resolveSensitiveDocumentUrl, uploadSensitiveDocument } from '@/lib/storage-utils'
 
 interface CustomerBooking {
   id: string
@@ -101,7 +102,16 @@ export default function CustomerBookingsPage() {
       .order('created_at', { ascending: false })
 
     if (!error && data) {
-      setBookings(data as unknown as CustomerBooking[])
+      const resolvedList = await Promise.all(
+        (data as unknown as CustomerBooking[]).map(async (item) => ({
+          ...item,
+          payment_proof_url: await resolveSensitiveDocumentUrl(
+            supabase,
+            item.payment_proof_url
+          ),
+        }))
+      )
+      setBookings(resolvedList)
     }
     setLoading(false)
   }, [router, supabase])
@@ -118,29 +128,25 @@ export default function CustomerBookingsPage() {
       const fileExt = file.name.split('.').pop()
       const fileName = `payment-proof-${bookingId}-${Date.now()}.${fileExt}`
 
-      const { error: uploadError } = await supabase.storage
-        .from('vehicle-images')
-        .upload(fileName, file)
-
-      if (uploadError) throw uploadError
-
-      const { data: publicData } = supabase.storage
-        .from('vehicle-images')
-        .getPublicUrl(fileName)
-
-      const url = publicData.publicUrl
+      const { storedRef, previewUrl } = await uploadSensitiveDocument(supabase, {
+        userId: userId || 'anonymous',
+        fileName,
+        file,
+      })
 
       try {
         await supabase
           .from('bookings')
-          .update({ payment_proof_url: url })
+          .update({ payment_proof_url: storedRef })
           .eq('id', bookingId)
       } catch (err) {
         console.warn('Simpan payment proof ke DB:', err)
       }
 
       setBookings(
-        bookings.map((b) => (b.id === bookingId ? { ...b, payment_proof_url: url } : b))
+        bookings.map((b) =>
+          b.id === bookingId ? { ...b, payment_proof_url: previewUrl } : b
+        )
       )
 
       showToast('Bukti pembayaran berhasil diunggah! Mohon tunggu vendor memverifikasi pembayaran Anda.', 'success')
