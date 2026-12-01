@@ -27,7 +27,11 @@ export default function LoginPage(){
             })
 
             if (authError) {
-                setErrorMsg(authError.message)
+                const msg =
+                    authError.message === 'Failed to fetch'
+                        ? 'Gagal terhubung ke server Supabase. Pastikan project Supabase Anda aktif (tidak paused) dan URL di environment variable sudah benar.'
+                        : authError.message
+                setErrorMsg(msg)
                 return
             }
 
@@ -69,7 +73,11 @@ export default function LoginPage(){
             }
             router.refresh()
         } catch (err: any) {
-            setErrorMsg(err?.message || 'Terjadi kesalahan saat masuk.')
+            const msg =
+                err?.message === 'Failed to fetch'
+                    ? 'Gagal terhubung ke server Supabase. Pastikan project Supabase Anda aktif (tidak paused) dan URL di environment variable sudah benar.'
+                    : err?.message || 'Terjadi kesalahan saat masuk.'
+            setErrorMsg(msg)
         } finally {
             // Pastikan loading selalu direset ke false agar tombol bisa ditekan kembali
             setLoading(false)

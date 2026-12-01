@@ -40,7 +40,11 @@ export default function RegisterPage() {
       })
 
       if (error) {
-        setErrorMsg(error.message)
+        const msg =
+          error.message === 'Failed to fetch'
+            ? 'Gagal terhubung ke server Supabase. Pastikan project Supabase Anda aktif (tidak paused) dan URL di environment variable sudah benar.'
+            : error.message
+        setErrorMsg(msg)
         return
       }
 
@@ -61,7 +65,11 @@ export default function RegisterPage() {
       showToast('Pendaftaran berhasil! Silakan masuk.', 'success')
       router.push('/login')
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Terjadi kesalahan saat pendaftaran.')
+      const msg =
+        err?.message === 'Failed to fetch'
+          ? 'Gagal terhubung ke server Supabase. Pastikan project Supabase Anda aktif (tidak paused) dan URL di environment variable sudah benar.'
+          : err?.message || 'Terjadi kesalahan saat pendaftaran.'
+      setErrorMsg(msg)
     } finally {
       setLoading(false)
     }
