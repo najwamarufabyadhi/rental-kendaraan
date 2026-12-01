@@ -4,6 +4,7 @@ import {
   calculateBookingTotals,
   calculateRatingSummary,
   calculateRentalDays,
+  filterAndSortVehicles,
   formatWhatsAppPhone,
   hasDateRangeConflict,
   maskReviewerName,
@@ -133,5 +134,75 @@ describe('maskReviewerName', () => {
     assert.equal(maskReviewerName('Budi Santoso'), 'Budi S.')
     assert.equal(maskReviewerName('Andi'), 'Andi')
     assert.equal(maskReviewerName(''), 'Penyewa Terverifikasi')
+  })
+})
+
+describe('filterAndSortVehicles', () => {
+  const sample = [
+    {
+      id: 'v1',
+      category: 'motorcycle' as const,
+      brand: 'Honda',
+      model: 'PCX 160',
+      transmission: 'automatic' as const,
+      with_driver: false,
+      daily_rate: 120000,
+      vendors: { city: 'Malang', business_name: 'Berkah Trans' },
+    },
+    {
+      id: 'v2',
+      category: 'car' as const,
+      brand: 'Toyota',
+      model: 'Avanza',
+      transmission: 'manual' as const,
+      with_driver: true,
+      daily_rate: 350000,
+      vendors: { city: 'Surabaya', business_name: 'Jaya Rent' },
+    },
+    {
+      id: 'v3',
+      category: 'car' as const,
+      brand: 'Honda',
+      model: 'Brio',
+      transmission: 'automatic' as const,
+      with_driver: false,
+      daily_rate: 300000,
+      vendors: { city: 'Malang', business_name: 'Garasi Kita' },
+    },
+  ]
+
+  it('filters by category, transmission, service, and search query', () => {
+    const res = filterAndSortVehicles(sample, {
+      category: 'car',
+      transmission: 'automatic',
+      serviceOption: 'all',
+      searchQuery: 'malang',
+      sortBy: 'newest',
+    })
+    assert.deepEqual(res.map((v) => v.id), ['v3'])
+  })
+
+  it('sorts by price_asc and rating_desc', () => {
+    const byPrice = filterAndSortVehicles(sample, {
+      category: 'all',
+      transmission: 'all',
+      serviceOption: 'all',
+      searchQuery: '',
+      sortBy: 'price_asc',
+    })
+    assert.deepEqual(byPrice.map((v) => v.id), ['v1', 'v3', 'v2'])
+
+    const byRating = filterAndSortVehicles(sample, {
+      category: 'all',
+      transmission: 'all',
+      serviceOption: 'all',
+      searchQuery: '',
+      sortBy: 'rating_desc',
+      ratingMap: {
+        v2: { averageRating: 4.9, reviewCount: 5 },
+        v1: { averageRating: 4.5, reviewCount: 2 },
+      },
+    })
+    assert.deepEqual(byRating.map((v) => v.id), ['v2', 'v1', 'v3'])
   })
 })

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PublicCatalogPreview } from '@/components/PublicCatalogPreview'
 
 export default function HomePage() {
   return (
@@ -129,6 +130,9 @@ export default function HomePage() {
           </div>
         </div>
       </main>
+
+      {/* Public Live Catalog Preview */}
+      <PublicCatalogPreview />
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-6">

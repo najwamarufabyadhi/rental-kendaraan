@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { calculateRatingSummary } from '@/lib/booking-utils'
+import {
+  calculateRatingSummary,
+  filterAndSortVehicles,
+  type VehicleSortOption,
+} from '@/lib/booking-utils'
 
 interface VehicleImage {
   image_url: string
@@ -41,6 +45,9 @@ export default function CustomerDashboard() {
 
   // State untuk filter pencarian
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'motorcycle' | 'car'>('all')
+  const [selectedTransmission, setSelectedTransmission] = useState<'all' | 'automatic' | 'manual'>('all')
+  const [selectedService, setSelectedService] = useState<'all' | 'self_drive' | 'with_driver'>('all')
+  const [sortBy, setSortBy] = useState<VehicleSortOption>('newest')
   const [cityQuery, setCityQuery] = useState('')
 
   // 1. Ambil seluruh armada aktif beserta profil vendornya
@@ -129,12 +136,30 @@ export default function CustomerDashboard() {
     router.push('/login')
   }
 
-  // 2. Logika penyaringan (Filter) di sisi frontend
-  const filteredVehicles = vehicles.filter((item) => {
-    const matchCategory = selectedCategory === 'all' || item.category === selectedCategory
-    const matchCity = item.vendors?.city.toLowerCase().includes(cityQuery.toLowerCase())
-    return matchCategory && matchCity
+  // 2. Logika penyaringan & pengurutan armada
+  const filteredVehicles = filterAndSortVehicles(vehicles, {
+    category: selectedCategory,
+    transmission: selectedTransmission,
+    serviceOption: selectedService,
+    searchQuery: cityQuery,
+    sortBy,
+    ratingMap,
   })
+
+  const hasActiveFilter =
+    selectedCategory !== 'all' ||
+    selectedTransmission !== 'all' ||
+    selectedService !== 'all' ||
+    sortBy !== 'newest' ||
+    cityQuery.trim() !== ''
+
+  const handleResetFilters = () => {
+    setSelectedCategory('all')
+    setSelectedTransmission('all')
+    setSelectedService('all')
+    setSortBy('newest')
+    setCityQuery('')
+  }
 
   return (
     <div className="min-h-screen bg-[#F0F4F9] text-slate-800">
@@ -176,53 +201,109 @@ export default function CustomerDashboard() {
 
       <main className="max-w-7xl mx-auto p-6 md:p-8 space-y-6">
         {/* Search & Filter Header Card */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-4 justify-between items-center">
-          {/* Category Filter Pills */}
-          <div className="flex gap-2 w-full md:w-auto">
-            <button
-              onClick={() => setSelectedCategory('all')}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
-                selectedCategory === 'all'
-                  ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              Semua Armada
-            </button>
-            <button
-              onClick={() => setSelectedCategory('motorcycle')}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
-                selectedCategory === 'motorcycle'
-                  ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              🏍️ Motor
-            </button>
-            <button
-              onClick={() => setSelectedCategory('car')}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
-                selectedCategory === 'car'
-                  ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              🚗 Mobil
-            </button>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+          <div className="flex flex-col md:flex-row gap-4 justify-between items-center">
+            {/* Category Filter Pills */}
+            <div className="flex flex-wrap gap-2 w-full md:w-auto">
+              <button
+                onClick={() => setSelectedCategory('all')}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
+                  selectedCategory === 'all'
+                    ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Semua Armada
+              </button>
+              <button
+                onClick={() => setSelectedCategory('motorcycle')}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
+                  selectedCategory === 'motorcycle'
+                    ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                🏍️ Motor
+              </button>
+              <button
+                onClick={() => setSelectedCategory('car')}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition ${
+                  selectedCategory === 'car'
+                    ? 'bg-gradient-to-r from-[#0F52BA] to-[#1E3A8A] text-white shadow-md shadow-blue-500/20'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                🚗 Mobil
+              </button>
+            </div>
+
+            {/* Search Bar (Kota / Nama Unit / Vendor) */}
+            <div className="w-full md:w-96 relative">
+              <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
+                🔍
+              </span>
+              <input
+                type="text"
+                value={cityQuery}
+                onChange={(e) => setCityQuery(e.target.value)}
+                placeholder="Cari unit, merek, atau kota (misal: PCX, Malang)..."
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F52BA] focus:border-transparent transition"
+              />
+            </div>
           </div>
 
-          {/* City Search Bar */}
-          <div className="w-full md:w-80 relative">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-              🔍
-            </span>
-            <input
-              type="text"
-              value={cityQuery}
-              onChange={(e) => setCityQuery(e.target.value)}
-              placeholder="Cari berdasarkan kota (misal: Malang)..."
-              className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F52BA] focus:border-transparent transition"
-            />
+          {/* Filter Lanjutan & Urutkan */}
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={selectedTransmission}
+                onChange={(e) => setSelectedTransmission(e.target.value as 'all' | 'automatic' | 'manual')}
+                aria-label="Filter transmisi"
+                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]"
+              >
+                <option value="all">Semua Transmisi</option>
+                <option value="automatic">Transmisi Automatic</option>
+                <option value="manual">Transmisi Manual</option>
+              </select>
+
+              <select
+                value={selectedService}
+                onChange={(e) => setSelectedService(e.target.value as 'all' | 'self_drive' | 'with_driver')}
+                aria-label="Filter layanan"
+                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]"
+              >
+                <option value="all">Semua Layanan</option>
+                <option value="self_drive">Lepas Kunci</option>
+                <option value="with_driver">Tersedia Supir</option>
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as VehicleSortOption)}
+                aria-label="Urutkan armada"
+                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0F52BA]"
+              >
+                <option value="newest">Urutkan: Terbaru</option>
+                <option value="price_asc">Harga: Termurah</option>
+                <option value="price_desc">Harga: Termahal</option>
+                <option value="rating_desc">Rating: Tertinggi</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs">
+              <span className="text-slate-500 font-medium">
+                Menampilkan <strong className="text-slate-900">{filteredVehicles.length}</strong> unit
+              </span>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-3 py-1.5 font-bold text-[#0F52BA] bg-blue-50 hover:bg-blue-100 rounded-lg transition"
+                >
+                  Reset Filter
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

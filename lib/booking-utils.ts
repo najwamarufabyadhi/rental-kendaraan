@@ -134,3 +134,72 @@ export function maskReviewerName(name?: string | null): string {
   return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`
 }
 
+export type VehicleSortOption = 'newest' | 'price_asc' | 'price_desc' | 'rating_desc'
+
+export interface FilterableVehicle {
+  id: string
+  category: 'motorcycle' | 'car'
+  brand: string
+  model: string
+  transmission: 'automatic' | 'manual'
+  with_driver: boolean
+  daily_rate: number
+  vendors?: {
+    city?: string
+    business_name?: string
+  } | null
+}
+
+export function filterAndSortVehicles<T extends FilterableVehicle>(
+  vehicles: T[],
+  options: {
+    category: 'all' | 'motorcycle' | 'car'
+    transmission: 'all' | 'automatic' | 'manual'
+    serviceOption: 'all' | 'self_drive' | 'with_driver'
+    searchQuery: string
+    sortBy: VehicleSortOption
+    ratingMap?: Record<string, { averageRating: number; reviewCount: number }>
+  }
+): T[] {
+  const q = options.searchQuery.trim().toLowerCase()
+
+  const filtered = vehicles.filter((item) => {
+    const matchCategory = options.category === 'all' || item.category === options.category
+    const matchTransmission =
+      options.transmission === 'all' || item.transmission === options.transmission
+    const matchService =
+      options.serviceOption === 'all' ||
+      (options.serviceOption === 'with_driver' ? item.with_driver : true)
+    const matchSearch =
+      !q ||
+      item.brand.toLowerCase().includes(q) ||
+      item.model.toLowerCase().includes(q) ||
+      `${item.brand} ${item.model}`.toLowerCase().includes(q) ||
+      (item.vendors?.city || '').toLowerCase().includes(q) ||
+      (item.vendors?.business_name || '').toLowerCase().includes(q)
+
+    return matchCategory && matchTransmission && matchService && matchSearch
+  })
+
+  if (options.sortBy === 'price_asc') {
+    return [...filtered].sort((a, b) => a.daily_rate - b.daily_rate)
+  }
+  if (options.sortBy === 'price_desc') {
+    return [...filtered].sort((a, b) => b.daily_rate - a.daily_rate)
+  }
+  if (options.sortBy === 'rating_desc') {
+    return [...filtered].sort((a, b) => {
+      const rateA = options.ratingMap?.[a.id]?.averageRating ?? 0
+      const rateB = options.ratingMap?.[b.id]?.averageRating ?? 0
+      if (rateB !== rateA) return rateB - rateA
+      return (
+        (options.ratingMap?.[b.id]?.reviewCount ?? 0) -
+        (options.ratingMap?.[a.id]?.reviewCount ?? 0)
+      )
+    })
+  }
+
+  return filtered
+}
+
+
