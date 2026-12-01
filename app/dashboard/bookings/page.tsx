@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 interface CustomerBooking {
   id: string
@@ -41,6 +42,7 @@ interface CustomerBooking {
 export default function CustomerBookingsPage() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast } = useToast()
 
   const [bookings, setBookings] = useState<CustomerBooking[]>([])
   const [loading, setLoading] = useState(true)
@@ -129,9 +131,9 @@ export default function CustomerBookingsPage() {
         bookings.map((b) => (b.id === bookingId ? { ...b, payment_proof_url: url } : b))
       )
 
-      alert('Bukti pembayaran berhasil diunggah! Mohon tunggu vendor memverifikasi pembayaran Anda.')
+      showToast('Bukti pembayaran berhasil diunggah! Mohon tunggu vendor memverifikasi pembayaran Anda.', 'success')
     } catch (err: any) {
-      alert('Gagal mengunggah bukti pembayaran: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal mengunggah bukti pembayaran: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setUploadingId(null)
     }
@@ -164,11 +166,11 @@ export default function CustomerBookingsPage() {
         )
       )
 
-      alert('Pesanan sewa berhasil dibatalkan. Jadwal armada telah dibuka kembali.')
+      showToast('Pesanan sewa berhasil dibatalkan. Jadwal armada telah dibuka kembali.', 'success')
       setCancellingBooking(null)
       setCancelReason('')
     } catch (err: any) {
-      alert('Gagal membatalkan pesanan: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal membatalkan pesanan: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setCancellingLoading(false)
     }
@@ -199,11 +201,11 @@ export default function CustomerBookingsPage() {
         )
       )
 
-      alert('Terima kasih atas ulasan dan rating yang Anda berikan!')
+      showToast('Terima kasih atas ulasan dan rating yang Anda berikan!', 'success')
       setReviewingBooking(null)
       setReviewComment('')
     } catch (err: any) {
-      alert('Gagal mengirimkan ulasan: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal mengirimkan ulasan: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setReviewLoading(false)
     }

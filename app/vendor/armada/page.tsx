@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 interface VehicleImage {
   id: string
@@ -32,6 +33,7 @@ interface Vehicle {
 export default function VendorArmadaPage() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast, confirmDialog } = useToast()
 
   const [vendorId, setVendorId] = useState<string | null>(null)
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
@@ -242,9 +244,9 @@ export default function VendorArmadaPage() {
       setWithDriver(false)
       setImageFiles([])
       setImagePreviews([])
-      alert('Kendaraan dan galeri foto berhasil ditambahkan!')
+      showToast('Kendaraan dan galeri foto berhasil ditambahkan!', 'success')
     } catch (err: any) {
-      alert(err?.message || 'Terjadi kesalahan saat menyimpan kendaraan.')
+      showToast(err?.message || 'Terjadi kesalahan saat menyimpan kendaraan.', 'error')
     } finally {
       setSaving(false)
     }
@@ -309,14 +311,20 @@ export default function VendorArmadaPage() {
         })
       )
     } catch (err: any) {
-      alert('Gagal mengatur foto sampul: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal mengatur foto sampul: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     }
   }
 
   // 5. Menghapus Satu Foto dari Galeri yang Sudah Ada
   const handleDeleteExistingPhoto = async (imageId: string) => {
     if (!editingVehicle) return
-    if (!confirm('Apakah Anda yakin ingin menghapus foto ini dari galeri?')) return
+    const confirmed = await confirmDialog({
+      title: 'Hapus Foto Galeri',
+      message: 'Apakah Anda yakin ingin menghapus foto ini dari galeri?',
+      confirmText: 'Hapus Foto',
+      danger: true,
+    })
+    if (!confirmed) return
 
     try {
       const { error } = await supabase
@@ -350,7 +358,7 @@ export default function VendorArmadaPage() {
         })
       )
     } catch (err: any) {
-      alert('Gagal menghapus foto: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal menghapus foto: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     }
   }
 
@@ -460,10 +468,10 @@ export default function VendorArmadaPage() {
         })
       )
 
-      alert('Data armada dan galeri foto berhasil diperbarui!')
+      showToast('Data armada dan galeri foto berhasil diperbarui!', 'success')
       setEditingVehicle(null)
     } catch (err: any) {
-      alert(err?.message || 'Terjadi kesalahan saat mengupdate kendaraan.')
+      showToast(err?.message || 'Terjadi kesalahan saat mengupdate kendaraan.', 'error')
     } finally {
       setEditUpdating(false)
     }
@@ -471,7 +479,13 @@ export default function VendorArmadaPage() {
 
   // 7. Fungsi Menghapus Unit Kendaraan
   const handleDeleteVehicle = async (id: string, name: string) => {
-    if (!confirm(`Apakah Anda yakin ingin menghapus unit "${name}" dari armada Anda?`)) return
+    const confirmed = await confirmDialog({
+      title: 'Hapus Unit Armada',
+      message: `Apakah Anda yakin ingin menghapus unit "${name}" dari armada Anda?`,
+      confirmText: 'Hapus Unit',
+      danger: true,
+    })
+    if (!confirmed) return
 
     try {
       // Hapus data foto di vehicle_images terlebih dahulu
@@ -483,9 +497,9 @@ export default function VendorArmadaPage() {
       }
 
       setVehicles(vehicles.filter((v) => v.id !== id))
-      alert(`Unit ${name} berhasil dihapus dari sistem.`)
+      showToast(`Unit ${name} berhasil dihapus dari sistem.`, 'success')
     } catch (err: any) {
-      alert(err?.message || 'Gagal menghapus unit.')
+      showToast(err?.message || 'Gagal menghapus unit.', 'error')
     }
   }
 

@@ -4,10 +4,12 @@ import { useState} from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 export default function RegisterPage() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast } = useToast()
 
   // Menyimpan data user
   const [fullName, setFullName] = useState('')
@@ -56,7 +58,7 @@ export default function RegisterPage() {
         }
       }
 
-      alert('Pendaftaran berhasil! Silakan masuk.')
+      showToast('Pendaftaran berhasil! Silakan masuk.', 'success')
       router.push('/login')
     } catch (err: any) {
       setErrorMsg(err?.message || 'Terjadi kesalahan saat pendaftaran.')

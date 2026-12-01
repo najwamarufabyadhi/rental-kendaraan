@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 interface CustomerProfile {
   id?: string
@@ -51,6 +52,7 @@ interface VendorBooking {
 export default function VendorBookingsPage() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast } = useToast()
 
   const [bookings, setBookings] = useState<VendorBooking[]>([])
   const [loading, setLoading] = useState(true)
@@ -146,7 +148,7 @@ export default function VendorBookingsPage() {
       .eq('id', bookingId)
 
     if (error) {
-      alert('Gagal memperbarui status: ' + error.message)
+      showToast('Gagal memperbarui status: ' + error.message, 'error')
       setUpdatingId(null)
       return
     }
@@ -171,7 +173,7 @@ export default function VendorBookingsPage() {
     e.preventDefault()
     if (!handoverBooking) return
     if (!checkedPhysicalIds) {
-      alert('Anda wajib mencentang konfirmasi penerimaan 2 dokumen identitas fisik asli sebelum menyerahkan kunci.')
+      showToast('Anda wajib mencentang konfirmasi penerimaan 2 dokumen identitas fisik asli sebelum menyerahkan kunci.', 'warning')
       return
     }
 
@@ -200,10 +202,10 @@ export default function VendorBookingsPage() {
         )
       )
 
-      alert('Serah terima kunci berhasil dicatat! Status armada kini sedang digunakan.')
+      showToast('Serah terima kunci berhasil dicatat! Status armada kini sedang digunakan.', 'success')
       setHandoverBooking(null)
     } catch (err: any) {
-      alert('Gagal menyimpan handover: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal menyimpan handover: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setSubmittingHandover(false)
     }
@@ -224,7 +226,7 @@ export default function VendorBookingsPage() {
     e.preventDefault()
     if (!returnBooking) return
     if (!returnedPhysicalIds) {
-      alert('Anda wajib mencentang konfirmasi pengembalian 2 dokumen identitas fisik asli kepada penyewa.')
+      showToast('Anda wajib mencentang konfirmasi pengembalian 2 dokumen identitas fisik asli kepada penyewa.', 'warning')
       return
     }
 
@@ -253,10 +255,10 @@ export default function VendorBookingsPage() {
         )
       )
 
-      alert('Transaksi sewa selesai! Unit armada kini telah kembali dan siap disewa kembali.')
+      showToast('Transaksi sewa selesai! Unit armada kini telah kembali dan siap disewa kembali.', 'success')
       setReturnBooking(null)
     } catch (err: any) {
-      alert('Gagal menyelesaikan pesanan: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal menyelesaikan pesanan: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setSubmittingReturn(false)
     }
@@ -289,11 +291,11 @@ export default function VendorBookingsPage() {
         )
       )
 
-      alert('Pesanan berhasil dibatalkan.')
+      showToast('Pesanan berhasil dibatalkan.', 'success')
       setCancellingBooking(null)
       setCancelReason('')
     } catch (err: any) {
-      alert('Gagal membatalkan pesanan: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal membatalkan pesanan: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setCancellingLoading(false)
     }

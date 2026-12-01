@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 // Mendefinisikan struktur bentuk data Vendor untuk TypeScript
 interface VendorProfile {
@@ -17,6 +18,7 @@ interface VendorProfile {
 export default function VendorDashboard() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast } = useToast()
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -106,7 +108,7 @@ export default function VendorDashboard() {
       .single()
 
     if (error) {
-      alert('Gagal menyimpan profil usaha: ' + error.message)
+      showToast('Gagal menyimpan profil usaha: ' + error.message, 'error')
       setSaving(false)
       return
     }

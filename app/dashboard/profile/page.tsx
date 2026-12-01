@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useToast } from '@/components/ToastProvider'
 
 export default function CustomerProfilePage() {
   const router = useRouter()
   const supabase = createClient()
+  const { showToast } = useToast()
 
   const [loading, setLoading] = useState(true)
   const [savingBio, setSavingBio] = useState(false)
@@ -126,9 +128,9 @@ export default function CustomerProfilePage() {
         phone: phone,
         address: address,
       })
-      alert('Biodata diri berhasil diperbarui!')
+      showToast('Biodata diri berhasil diperbarui!', 'success')
     } catch (err: any) {
-      alert('Gagal menyimpan biodata: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal menyimpan biodata: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setSavingBio(false)
     }
@@ -144,9 +146,9 @@ export default function CustomerProfilePage() {
         emergency_name: emergencyName,
         emergency_phone: emergencyPhone,
       })
-      alert('Kontak darurat berhasil disimpan!')
+      showToast('Kontak darurat berhasil disimpan!', 'success')
     } catch (err: any) {
-      alert('Gagal menyimpan kontak darurat: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal menyimpan kontak darurat: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setSavingEmergency(false)
     }
@@ -191,9 +193,9 @@ export default function CustomerProfilePage() {
       }
 
       await syncProfileData(updatePayload)
-      alert(`Foto dokumen ${docType.toUpperCase().replace('_', ' ')} berhasil diunggah!`)
+      showToast(`Foto dokumen ${docType.toUpperCase().replace('_', ' ')} berhasil diunggah!`, 'success')
     } catch (err: any) {
-      alert('Gagal mengunggah dokumen: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal mengunggah dokumen: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setUploadingDoc(null)
     }
@@ -204,12 +206,12 @@ export default function CustomerProfilePage() {
     e.preventDefault()
 
     if (newPassword.length < 6) {
-      alert('Password baru minimal 6 karakter.')
+      showToast('Password baru minimal 6 karakter.', 'warning')
       return
     }
 
     if (newPassword !== confirmPassword) {
-      alert('Konfirmasi password tidak cocok!')
+      showToast('Konfirmasi password tidak cocok!', 'warning')
       return
     }
 
@@ -222,11 +224,11 @@ export default function CustomerProfilePage() {
 
       if (error) throw error
 
-      alert('Kata sandi berhasil diperbarui! Silakan gunakan password baru ini saat login berikutnya.')
+      showToast('Kata sandi berhasil diperbarui! Silakan gunakan password baru ini saat login berikutnya.', 'success')
       setNewPassword('')
       setConfirmPassword('')
     } catch (err: any) {
-      alert('Gagal memperbarui kata sandi: ' + (err?.message || 'Terjadi kesalahan'))
+      showToast('Gagal memperbarui kata sandi: ' + (err?.message || 'Terjadi kesalahan'), 'error')
     } finally {
       setSavingPassword(false)
     }
