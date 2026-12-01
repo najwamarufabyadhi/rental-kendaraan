@@ -135,20 +135,45 @@ export default function VendorDashboard() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    const { data, error } = await supabase
+    const basePayload = {
+      owner_id: user.id,
+      business_name: businessName,
+      city: city,
+      address: address,
+      phone: phone,
+    }
+
+    let { data, error } = await supabase
       .from('vendors')
       .insert({
-        owner_id: user.id,
-        business_name: businessName,
-        city: city,
-        address: address,
-        phone: phone,
+        ...basePayload,
         bank_name: bankName.trim() || null,
         bank_account_number: bankAccountNumber.trim() || null,
         bank_account_holder: bankAccountHolder.trim() || null,
       })
       .select()
       .single()
+
+    // Fallback jika kolom rekening bank belum dimigrasi di schema cache Supabase
+    if (error && error.message.includes('schema cache')) {
+      const retry = await supabase
+        .from('vendors')
+        .insert(basePayload)
+        .select()
+        .single()
+      data = retry.data
+      error = retry.error
+
+      if (!error && data) {
+        setVendor(data)
+        showToast(
+          'Profil usaha tersimpan! Jalankan migrasi 0003 di Supabase SQL Editor untuk mengaktifkan penyimpanan rekening bank.',
+          'warning'
+        )
+        setSaving(false)
+        return
+      }
+    }
 
     if (error) {
       showToast('Gagal menyimpan profil usaha: ' + error.message, 'error')
@@ -168,13 +193,17 @@ export default function VendorDashboard() {
     if (!vendor) return
     setSaving(true)
 
-    const { data, error } = await supabase
+    const baseUpdate = {
+      business_name: businessName,
+      city: city,
+      address: address,
+      phone: phone,
+    }
+
+    let { data, error } = await supabase
       .from('vendors')
       .update({
-        business_name: businessName,
-        city: city,
-        address: address,
-        phone: phone,
+        ...baseUpdate,
         bank_name: bankName.trim() || null,
         bank_account_number: bankAccountNumber.trim() || null,
         bank_account_holder: bankAccountHolder.trim() || null,
@@ -182,6 +211,28 @@ export default function VendorDashboard() {
       .eq('id', vendor.id)
       .select()
       .single()
+
+    if (error && error.message.includes('schema cache')) {
+      const retry = await supabase
+        .from('vendors')
+        .update(baseUpdate)
+        .eq('id', vendor.id)
+        .select()
+        .single()
+      data = retry.data
+      error = retry.error
+
+      if (!error && data) {
+        setVendor(data)
+        setEditingProfile(false)
+        setSaving(false)
+        showToast(
+          'Profil usaha diperbarui! Jalankan migrasi 0003 di Supabase SQL Editor agar rekening bank ikut tersimpan.',
+          'warning'
+        )
+        return
+      }
+    }
 
     if (error) {
       showToast('Gagal memperbarui profil: ' + error.message, 'error')
