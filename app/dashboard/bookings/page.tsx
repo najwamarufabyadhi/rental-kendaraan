@@ -37,6 +37,10 @@ interface CustomerBooking {
   vendors: {
     business_name: string
     phone: string
+    address?: string | null
+    bank_name?: string | null
+    bank_account_number?: string | null
+    bank_account_holder?: string | null
   }
 }
 
@@ -61,6 +65,7 @@ export default function CustomerBookingsPage() {
   const [starRating, setStarRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewLoading, setReviewLoading] = useState(false)
+  const [printingBooking, setPrintingBooking] = useState<CustomerBooking | null>(null)
 
   const fetchMyBookings = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -85,7 +90,11 @@ export default function CustomerBookingsPage() {
         ),
         vendors (
           business_name,
-          phone
+          phone,
+          address,
+          bank_name,
+          bank_account_number,
+          bank_account_holder
         )
       `)
       .eq('customer_id', user.id)
@@ -256,7 +265,7 @@ export default function CustomerBookingsPage() {
         filterId={userId}
         onBookingChange={fetchMyBookings}
       />
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className={`max-w-4xl mx-auto space-y-6 ${printingBooking ? 'print:hidden' : ''}`}>
         {/* Navigation & Title */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
           <div>
@@ -377,11 +386,32 @@ export default function CustomerBookingsPage() {
                             <span>💳</span> Instruksi Pembayaran Sewa
                           </p>
                           <p className="text-[11px] text-blue-800 mt-0.5">
-                            Silakan transfer total <strong>Rp {item.grand_total.toLocaleString('id-ID')}</strong> ke rekening bank mitra vendor:
+                            Silakan transfer total <strong>Rp {item.grand_total.toLocaleString('id-ID')}</strong> ke rekening mitra vendor:
                           </p>
-                          <p className="text-xs font-mono font-bold text-slate-800 mt-1 bg-white inline-block px-2.5 py-1 rounded border border-blue-200">
-                            BCA: 829-102-9988 a.n. RentalHub Rekening Bersama
-                          </p>
+                          {item.vendors?.bank_name && item.vendors?.bank_account_number ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-mono font-bold text-slate-800 bg-white px-2.5 py-1 rounded border border-blue-200">
+                                {item.vendors.bank_name}: {item.vendors.bank_account_number}
+                                {item.vendors.bank_account_holder
+                                  ? ` a.n. ${item.vendors.bank_account_holder}`
+                                  : ''}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(item.vendors.bank_account_number || '')
+                                  showToast('Nomor rekening berhasil disalin!', 'success')
+                                }}
+                                className="px-2.5 py-1 text-[11px] font-bold bg-white text-[#0F52BA] border border-blue-200 hover:bg-blue-100 rounded-lg transition"
+                              >
+                                📋 Salin Rekening
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] font-semibold text-amber-800 mt-1 bg-amber-50 inline-block px-2.5 py-1 rounded border border-amber-200">
+                              Rekening vendor belum tercantum. Silakan konfirmasi nomor rekening via tombol Chat WA Vendor di bawah.
+                            </p>
+                          )}
                         </div>
 
                         <div>
@@ -504,6 +534,16 @@ export default function CustomerBookingsPage() {
                       >
                         <span>💬</span> Chat WA Vendor
                       </a>
+
+                      {item.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={() => setPrintingBooking(item)}
+                          className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 shadow-sm transition flex items-center gap-1.5"
+                        >
+                          <span>🖨️</span> Cetak Bukti Sewa
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -650,6 +690,97 @@ export default function CustomerBookingsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: CETAK BUKTI SEWA / INVOICE PELANGGAN */}
+      {printingBooking && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 print:static print:bg-white print:p-0">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 md:p-8 space-y-5 print:shadow-none print:border-0 print:rounded-none print:max-w-none">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div>
+                <p className="text-lg font-black text-[#0F52BA] tracking-wider uppercase">RENTALHUB</p>
+                <p className="text-[11px] text-slate-500">Bukti Pemesanan & Rincian Sewa Kendaraan</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-bold text-slate-400 uppercase">Kode Booking</p>
+                <p className="text-xs font-mono font-bold text-slate-800">
+                  #{printingBooking.id.slice(0, 8).toUpperCase()}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <p className="text-slate-400 font-semibold uppercase text-[10px]">Penyewa</p>
+                <p className="font-bold text-slate-900 mt-0.5">{userName}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-semibold uppercase text-[10px]">Mitra Vendor</p>
+                <p className="font-bold text-slate-900 mt-0.5">{printingBooking.vendors?.business_name}</p>
+                <p className="text-[11px] text-slate-500">{printingBooking.vendors?.phone}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-semibold uppercase text-[10px]">Unit Armada</p>
+                <p className="font-bold text-slate-900 mt-0.5">
+                  {printingBooking.vehicles?.brand} {printingBooking.vehicles?.model}
+                </p>
+                <p className="text-[11px] font-mono text-slate-600">{printingBooking.vehicles?.plate_number}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-semibold uppercase text-[10px]">Jadwal & Durasi</p>
+                <p className="font-bold text-slate-900 mt-0.5">
+                  {printingBooking.start_date} s/d {printingBooking.end_date}
+                </p>
+                <p className="text-[11px] text-[#0F52BA] font-semibold">
+                  {printingBooking.total_days} Hari •{' '}
+                  {printingBooking.service_type === 'self_drive' ? 'Lepas Kunci' : 'Dengan Supir'}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs">
+              <div className="flex justify-between text-slate-600">
+                <span>Lokasi Pengambilan / Jemput</span>
+                <span className="font-semibold text-slate-800 text-right max-w-[60%]">
+                  {printingBooking.pickup_location}
+                </span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Deposit Jaminan</span>
+                <span className="font-semibold text-slate-800">
+                  Rp {printingBooking.deposit_amount.toLocaleString('id-ID')}
+                </span>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-black text-slate-900">
+                <span>Total Pembayaran</span>
+                <span className="text-emerald-700">
+                  Rp {printingBooking.grand_total.toLocaleString('id-ID')}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              * Wajib membawa 2 dokumen identitas fisik asli (e-KTP + SIM/NPWP/Kartu Pegawai) saat serah-terima unit dengan vendor.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100 print:hidden">
+              <button
+                type="button"
+                onClick={() => setPrintingBooking(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2 bg-[#0F52BA] hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition"
+              >
+                🖨️ Cetak / Simpan PDF
+              </button>
+            </div>
           </div>
         </div>
       )}

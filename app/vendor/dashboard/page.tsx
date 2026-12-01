@@ -13,6 +13,9 @@ interface VendorProfile {
   city: string
   address: string
   phone: string
+  bank_name?: string | null
+  bank_account_number?: string | null
+  bank_account_holder?: string | null
 }
 
 export default function VendorDashboard() {
@@ -30,11 +33,15 @@ export default function VendorDashboard() {
     selesai: 0,
   })
 
-  // State untuk form profil usaha (jika belum punya)
+  // State untuk form profil usaha & rekening
   const [businessName, setBusinessName] = useState('')
   const [city, setCity] = useState('')
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
+  const [bankName, setBankName] = useState('')
+  const [bankAccountNumber, setBankAccountNumber] = useState('')
+  const [bankAccountHolder, setBankAccountHolder] = useState('')
+  const [editingProfile, setEditingProfile] = useState(false)
 
   // 1. Dijalankan otomatis saat halaman pertama kali dibuka
   useEffect(() => {
@@ -55,6 +62,13 @@ export default function VendorDashboard() {
 
       if (data) {
         setVendor(data)
+        setBusinessName(data.business_name || '')
+        setCity(data.city || '')
+        setAddress(data.address || '')
+        setPhone(data.phone || '')
+        setBankName(data.bank_name || '')
+        setBankAccountNumber(data.bank_account_number || '')
+        setBankAccountHolder(data.bank_account_holder || '')
 
         // Ambil statistik armada
         const { count: armadaCount } = await supabase
@@ -103,6 +117,9 @@ export default function VendorDashboard() {
         city: city,
         address: address,
         phone: phone,
+        bank_name: bankName.trim() || null,
+        bank_account_number: bankAccountNumber.trim() || null,
+        bank_account_holder: bankAccountHolder.trim() || null,
       })
       .select()
       .single()
@@ -115,7 +132,41 @@ export default function VendorDashboard() {
 
     // Simpan data yang baru dibuat ke state agar tampilan langsung berubah
     setVendor(data)
+    showToast('Profil usaha & rekening berhasil disimpan!', 'success')
     setSaving(false)
+  }
+
+  // 3. Fungsi untuk memperbarui profil usaha & rekening bank vendor
+  const handleUpdateVendor = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!vendor) return
+    setSaving(true)
+
+    const { data, error } = await supabase
+      .from('vendors')
+      .update({
+        business_name: businessName,
+        city: city,
+        address: address,
+        phone: phone,
+        bank_name: bankName.trim() || null,
+        bank_account_number: bankAccountNumber.trim() || null,
+        bank_account_holder: bankAccountHolder.trim() || null,
+      })
+      .eq('id', vendor.id)
+      .select()
+      .single()
+
+    if (error) {
+      showToast('Gagal memperbarui profil: ' + error.message, 'error')
+      setSaving(false)
+      return
+    }
+
+    setVendor(data)
+    setEditingProfile(false)
+    setSaving(false)
+    showToast('Profil usaha & rekening bank berhasil diperbarui!', 'success')
   }
 
   const handleLogout = async () => {
@@ -380,6 +431,44 @@ export default function VendorDashboard() {
                 />
               </div>
 
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <p className="text-xs font-bold text-[#0F52BA] uppercase tracking-wider">
+                  Rekening Bank Penerima Pembayaran
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Nama Bank</label>
+                    <input
+                      type="text"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                      placeholder="BCA / Mandiri / BRI"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Nomor Rekening</label>
+                    <input
+                      type="text"
+                      value={bankAccountNumber}
+                      onChange={(e) => setBankAccountNumber(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 text-sm font-mono focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                      placeholder="1234567890"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Atas Nama</label>
+                    <input
+                      type="text"
+                      value={bankAccountHolder}
+                      onChange={(e) => setBankAccountHolder(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                      placeholder="Nama Pemilik Rekening"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -392,29 +481,152 @@ export default function VendorDashboard() {
         ) : (
           /* KONDISI B: Panel Profil Usaha & Akses Cepat */
           <div className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200/80 shadow-sm space-y-6">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                Detail Usaha & Lokasi Garasi
-              </h2>
-              <p className="text-xs text-slate-500">
-                Informasi yang digunakan penyewa untuk titik ambil atau pengantaran armada.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Detail Usaha, Lokasi Garasi & Rekening Bank
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Informasi yang digunakan penyewa untuk titik ambil serta tujuan transfer pembayaran sewa.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProfile(!editingProfile)}
+                className="px-4 py-2 text-xs font-bold text-[#0F52BA] bg-blue-50 hover:bg-blue-100 rounded-xl border border-blue-200 transition self-start sm:self-auto"
+              >
+                {editingProfile ? 'Batal Edit' : '✏️ Edit Profil & Rekening'}
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 bg-[#F8FAFC] rounded-2xl border border-slate-100 text-sm">
-              <div>
-                <p className="text-xs text-slate-400 font-semibold uppercase">Kota Operasional</p>
-                <p className="font-bold text-slate-900 mt-1">{vendor.city}</p>
+            {editingProfile ? (
+              <form onSubmit={handleUpdateVendor} className="space-y-4 p-5 bg-[#F8FAFC] rounded-2xl border border-slate-200">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Usaha</label>
+                    <input
+                      type="text"
+                      required
+                      value={businessName}
+                      onChange={(e) => setBusinessName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Kota Operasional</label>
+                    <input
+                      type="text"
+                      required
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">WhatsApp Garasi</label>
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Alamat Lengkap Garasi</label>
+                    <input
+                      type="text"
+                      required
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Bank</label>
+                    <input
+                      type="text"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="Contoh: BCA / Mandiri"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Nomor Rekening</label>
+                    <input
+                      type="text"
+                      value={bankAccountNumber}
+                      onChange={(e) => setBankAccountNumber(e.target.value)}
+                      placeholder="Contoh: 8291029988"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Atas Nama</label>
+                    <input
+                      type="text"
+                      value={bankAccountHolder}
+                      onChange={(e) => setBankAccountHolder(e.target.value)}
+                      placeholder="Contoh: Bromo Trans"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(false)}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-5 py-2 text-xs font-bold text-white bg-[#0F52BA] hover:bg-blue-700 rounded-xl shadow-sm disabled:opacity-50"
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-5 bg-[#F8FAFC] rounded-2xl border border-slate-100 text-sm">
+                <div>
+                  <p className="text-xs text-slate-400 font-semibold uppercase">Kota Operasional</p>
+                  <p className="font-bold text-slate-900 mt-1">{vendor.city}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400 font-semibold uppercase">WhatsApp Garasi</p>
+                  <p className="font-bold text-slate-900 mt-1">{vendor.phone}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400 font-semibold uppercase">Alamat Garasi</p>
+                  <p className="font-bold text-slate-900 mt-1">{vendor.address}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400 font-semibold uppercase">Rekening Transfer</p>
+                  {vendor.bank_name && vendor.bank_account_number ? (
+                    <div className="mt-1">
+                      <p className="font-bold text-[#0F52BA] font-mono text-xs">
+                        {vendor.bank_name}: {vendor.bank_account_number}
+                      </p>
+                      {vendor.bank_account_holder && (
+                        <p className="text-xs text-slate-600">a.n. {vendor.bank_account_holder}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs font-semibold text-amber-600 mt-1">
+                      Belum diatur (klik Edit)
+                    </p>
+                  )}
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-slate-400 font-semibold uppercase">WhatsApp Garasi</p>
-                <p className="font-bold text-slate-900 mt-1">{vendor.phone}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-400 font-semibold uppercase">Alamat Garasi</p>
-                <p className="font-bold text-slate-900 mt-1">{vendor.address}</p>
-              </div>
-            </div>
+            )}
 
             <div className="pt-2 flex flex-wrap gap-4">
               <Link
