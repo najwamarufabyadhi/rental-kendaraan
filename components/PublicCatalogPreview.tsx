@@ -22,6 +22,7 @@ interface PublicVehicle {
   vendors: {
     business_name: string
     city: string
+    verification_status?: string | null
   } | null
 }
 
@@ -55,7 +56,8 @@ export function PublicCatalogPreview() {
           ),
           vendors (
             business_name,
-            city
+            city,
+            verification_status
           )
         `)
         .eq('is_active', true)
@@ -63,7 +65,10 @@ export function PublicCatalogPreview() {
         .limit(12)
 
       if (!error && data) {
-        setVehicles(data as unknown as PublicVehicle[])
+        const verifiedOnly = (data as unknown as PublicVehicle[]).filter(
+          (v) => !v.vendors?.verification_status || v.vendors.verification_status === 'verified'
+        )
+        setVehicles(verifiedOnly)
       }
 
       const { data: rpcRatings, error: rpcError } = await supabase.rpc(

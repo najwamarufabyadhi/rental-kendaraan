@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
+import { resolveSensitiveDocumentUrl, uploadSensitiveDocument } from '@/lib/storage-utils'
 
 // Mendefinisikan struktur bentuk data Vendor untuk TypeScript
 interface VendorProfile {
@@ -16,6 +17,12 @@ interface VendorProfile {
   bank_name?: string | null
   bank_account_number?: string | null
   bank_account_holder?: string | null
+  verification_status?: 'pending' | 'verified' | 'rejected' | 'suspended' | null
+  owner_ktp_url?: string | null
+  garage_photo_url?: string | null
+  google_maps_url?: string | null
+  nib_number?: string | null
+  verification_notes?: string | null
 }
 
 export default function VendorDashboard() {
@@ -43,6 +50,15 @@ export default function VendorDashboard() {
   const [bankAccountHolder, setBankAccountHolder] = useState('')
   const [editingProfile, setEditingProfile] = useState(false)
 
+  // State KYB Verifikasi Usaha
+  const [userId, setUserId] = useState<string | null>(null)
+  const [googleMapsUrl, setGoogleMapsUrl] = useState('')
+  const [nibNumber, setNibNumber] = useState('')
+  const [ownerKtpPreview, setOwnerKtpPreview] = useState<string | null>(null)
+  const [garagePhotoPreview, setGaragePhotoPreview] = useState<string | null>(null)
+  const [uploadingKyb, setUploadingKyb] = useState<string | null>(null)
+  const [savingKyb, setSavingKyb] = useState(false)
+
   // 1. Dijalankan otomatis saat halaman pertama kali dibuka
   useEffect(() => {
     const fetchVendorProfile = async () => {
@@ -52,6 +68,7 @@ export default function VendorDashboard() {
         router.push('/login')
         return
       }
+      setUserId(user.id)
 
       // Cek apakah user ini sudah terdaftar di tabel 'vendors'
       const { data } = await supabase
@@ -69,6 +86,15 @@ export default function VendorDashboard() {
         setBankName(data.bank_name || '')
         setBankAccountNumber(data.bank_account_number || '')
         setBankAccountHolder(data.bank_account_holder || '')
+        setGoogleMapsUrl(data.google_maps_url || '')
+        setNibNumber(data.nib_number || '')
+
+        const [resolvedKtp, resolvedGarage] = await Promise.all([
+          resolveSensitiveDocumentUrl(supabase, data.owner_ktp_url || null),
+          resolveSensitiveDocumentUrl(supabase, data.garage_photo_url || null),
+        ])
+        setOwnerKtpPreview(resolvedKtp)
+        setGaragePhotoPreview(resolvedGarage)
 
         // Ambil statistik armada
         const { count: armadaCount } = await supabase
@@ -167,6 +193,86 @@ export default function VendorDashboard() {
     setEditingProfile(false)
     setSaving(false)
     showToast('Profil usaha & rekening bank berhasil diperbarui!', 'success')
+  }
+
+  // 4. Upload Dokumen KYB Vendor (KTP Pemilik & Foto Garasi)
+  const handleUploadKybDoc = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    docType: 'owner_ktp' | 'garage_photo'
+  ) => {
+    if (!e.target.files || e.target.files.length === 0 || !vendor || !userId) return
+    const file = e.target.files[0]
+    setUploadingKyb(docType)
+
+    try {
+      const ext = file.name.split('.').pop() || 'jpg'
+      const fileName = `vendor-kyb-${vendor.id}-${docType}-${Date.now()}.${ext}`
+      const { storedRef, previewUrl } = await uploadSensitiveDocument(supabase, {
+        userId,
+        fileName,
+        file,
+      })
+
+      const updatePayload: Record<string, string> =
+        docType === 'owner_ktp'
+          ? { owner_ktp_url: storedRef }
+          : { garage_photo_url: storedRef }
+
+      if (vendor.verification_status === 'rejected') {
+        updatePayload.verification_status = 'pending'
+      }
+
+      const { data: updated, error } = await supabase
+        .from('vendors')
+        .update(updatePayload)
+        .eq('id', vendor.id)
+        .select()
+        .single()
+
+      if (error) throw error
+
+      setVendor(updated)
+      if (docType === 'owner_ktp') setOwnerKtpPreview(previewUrl)
+      else setGaragePhotoPreview(previewUrl)
+
+      showToast('Dokumen verifikasi usaha berhasil diunggah!', 'success')
+    } catch (err: any) {
+      showToast('Gagal mengunggah dokumen KYB: ' + (err?.message || 'Terjadi kesalahan'), 'error')
+    } finally {
+      setUploadingKyb(null)
+    }
+  }
+
+  // 5. Simpan Link Google Maps & NIB untuk Pengajuan Verifikasi
+  const handleSaveKybInfo = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!vendor) return
+    setSavingKyb(true)
+
+    try {
+      const payload: Record<string, any> = {
+        google_maps_url: googleMapsUrl.trim() || null,
+        nib_number: nibNumber.trim() || null,
+      }
+      if (vendor.verification_status === 'rejected') {
+        payload.verification_status = 'pending'
+      }
+
+      const { data: updated, error } = await supabase
+        .from('vendors')
+        .update(payload)
+        .eq('id', vendor.id)
+        .select()
+        .single()
+
+      if (error) throw error
+      setVendor(updated)
+      showToast('Data legalitas & lokasi garasi berhasil disimpan untuk verifikasi Admin.', 'success')
+    } catch (err: any) {
+      showToast('Gagal menyimpan data KYB: ' + (err?.message || 'Terjadi kesalahan'), 'error')
+    } finally {
+      setSavingKyb(false)
+    }
   }
 
   const handleLogout = async () => {
@@ -288,14 +394,52 @@ export default function VendorDashboard() {
           </div>
 
           <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span className="px-3 py-1.5 bg-slate-100 rounded-lg font-medium text-slate-700">
-              📅 16 Nov 2026
-            </span>
+            {vendor?.verification_status === 'verified' ? (
+              <span className="px-3 py-1.5 bg-emerald-100 text-emerald-700 font-bold rounded-lg border border-emerald-200">
+                ✓ Mitra Terverifikasi
+              </span>
+            ) : vendor?.verification_status === 'rejected' || vendor?.verification_status === 'suspended' ? (
+              <span className="px-3 py-1.5 bg-red-100 text-red-700 font-bold rounded-lg border border-red-200">
+                ✕ {vendor.verification_status === 'suspended' ? 'Akun Ditangguhkan' : 'Verifikasi Ditolak'}
+              </span>
+            ) : (
+              <span className="px-3 py-1.5 bg-amber-100 text-amber-800 font-bold rounded-lg border border-amber-200">
+                ⏳ Menunggu Verifikasi Admin
+              </span>
+            )}
             <span className="px-3 py-1.5 bg-blue-100 text-[#0F52BA] font-bold rounded-lg">
               Mitra Rental
             </span>
           </div>
         </div>
+
+        {/* Banner Status Verifikasi KYB Vendor */}
+        {vendor && vendor.verification_status !== 'verified' && (
+          <div
+            className={`p-5 rounded-2xl border shadow-sm space-y-2 ${
+              vendor.verification_status === 'rejected' || vendor.verification_status === 'suspended'
+                ? 'bg-red-50 border-red-200 text-red-900'
+                : 'bg-amber-50 border-amber-200 text-amber-950'
+            }`}
+          >
+            <p className="text-sm font-extrabold flex items-center gap-2">
+              <span>{vendor.verification_status === 'rejected' || vendor.verification_status === 'suspended' ? '🚫' : '🛡️'}</span>
+              {vendor.verification_status === 'suspended'
+                ? 'Usaha Rental Anda Sedang Ditangguhkan'
+                : vendor.verification_status === 'rejected'
+                ? 'Pengajuan Verifikasi Usaha Ditolak'
+                : 'Akun Travel Anda Belum Terverifikasi (Status: Pending)'}
+            </p>
+            <p className="text-xs leading-relaxed opacity-90">
+              Untuk mencegah penipuan di marketplace, hanya mitra dengan status <strong>Terverifikasi</strong> yang armadanya ditampilkan di katalog publik dan dapat menerima pesanan. Silakan lengkapi dokumen KYB di bagian bawah halaman ini agar Admin dapat segera menyetujui usaha Anda.
+            </p>
+            {vendor.verification_notes && (
+              <p className="text-xs font-semibold bg-white/80 px-3 py-2 rounded-xl border border-current/20">
+                Catatan Admin: {vendor.verification_notes}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* 4 KARTU METRIK WARNA (Analitics Characteristic Sesuai Desain Gambar) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -647,6 +791,107 @@ export default function VendorDashboard() {
               >
                 <span>📈</span> Rekap Laporan Bulanan →
               </Link>
+            </div>
+
+            {/* BAGIAN VERIFIKASI KYB (KNOW YOUR BUSINESS) */}
+            <div className="pt-6 border-t border-slate-100 space-y-4">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <span>🛡️</span> Verifikasi Legalitas & Lokasi Garasi (KYB)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Dokumen KTP pemilik & foto garasi disimpan di bucket terenkripsi dan hanya dapat diperiksa oleh Admin platform.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">1. Foto KTP Pemilik Rental</span>
+                    <span className={`text-[10px] font-bold ${ownerKtpPreview ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      {ownerKtpPreview ? '✓ Terunggah' : 'Wajib'}
+                    </span>
+                  </div>
+                  {ownerKtpPreview && (
+                    <img
+                      src={ownerKtpPreview}
+                      alt="KTP Pemilik Rental"
+                      className="w-full h-36 object-cover rounded-xl border border-slate-200 bg-white"
+                    />
+                  )}
+                  <label className="inline-block px-4 py-2 bg-white hover:bg-blue-50 text-[#0F52BA] border border-blue-200 rounded-xl text-xs font-bold cursor-pointer transition">
+                    {uploadingKyb === 'owner_ktp' ? 'Mengunggah...' : ownerKtpPreview ? 'Ganti Foto KTP' : '📤 Upload Foto KTP'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingKyb === 'owner_ktp'}
+                      onChange={(e) => handleUploadKybDoc(e, 'owner_ktp')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">2. Foto Lokasi Garasi / Plang Usaha</span>
+                    <span className={`text-[10px] font-bold ${garagePhotoPreview ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      {garagePhotoPreview ? '✓ Terunggah' : 'Wajib'}
+                    </span>
+                  </div>
+                  {garagePhotoPreview && (
+                    <img
+                      src={garagePhotoPreview}
+                      alt="Foto Garasi"
+                      className="w-full h-36 object-cover rounded-xl border border-slate-200 bg-white"
+                    />
+                  )}
+                  <label className="inline-block px-4 py-2 bg-white hover:bg-blue-50 text-[#0F52BA] border border-blue-200 rounded-xl text-xs font-bold cursor-pointer transition">
+                    {uploadingKyb === 'garage_photo' ? 'Mengunggah...' : garagePhotoPreview ? 'Ganti Foto Garasi' : '📤 Upload Foto Garasi'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingKyb === 'garage_photo'}
+                      onChange={(e) => handleUploadKybDoc(e, 'garage_photo')}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveKybInfo} className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-200 items-end">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    Link Google Maps Garasi
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={googleMapsUrl}
+                    onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                    placeholder="https://maps.google.com/..."
+                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    Nomor NIB / Izin Usaha (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={nibNumber}
+                    onChange={(e) => setNibNumber(e.target.value)}
+                    placeholder="Contoh: 1234567890123"
+                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:ring-2 focus:ring-[#0F52BA] outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingKyb}
+                  className="px-5 py-2.5 bg-[#0F52BA] hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm disabled:opacity-50 transition"
+                >
+                  {savingKyb ? 'Menyimpan...' : 'Simpan & Ajukan Verifikasi'}
+                </button>
+              </form>
             </div>
           </div>
         )}

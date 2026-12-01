@@ -35,6 +35,7 @@ interface VendorBooking {
   grand_total: number
   pickup_location: string
   status: 'pending_payment' | 'confirmed' | 'in_use' | 'completed' | 'cancelled'
+  escrow_status?: 'unpaid' | 'held_by_platform' | 'released_to_vendor' | 'refunded_to_customer' | null
   payment_proof_url?: string | null
   cancellation_reason?: string | null
   handover_fuel_level?: string | null
@@ -172,9 +173,14 @@ export default function VendorBookingsPage() {
   ) => {
     setUpdatingId(bookingId)
 
+    const updatePayload: Record<string, any> = { status: nextStatus }
+    if (nextStatus === 'confirmed') {
+      updatePayload.escrow_status = 'held_by_platform'
+    }
+
     const { error } = await supabase
       .from('bookings')
-      .update({ status: nextStatus })
+      .update(updatePayload)
       .eq('id', bookingId)
 
     if (error) {
@@ -265,6 +271,8 @@ export default function VendorBookingsPage() {
     try {
       const payload: Record<string, any> = {
         status: 'completed',
+        escrow_status: 'released_to_vendor',
+        escrow_released_at: new Date().toISOString(),
         return_fuel_level: returnFuelLevel,
         return_deposit_refunded: Number(depositRefundAmount),
         return_notes: returnNotes,
@@ -307,6 +315,7 @@ export default function VendorBookingsPage() {
         .from('bookings')
         .update({
           status: 'cancelled',
+          escrow_status: cancellingBooking.payment_proof_url ? 'refunded_to_customer' : 'unpaid',
           cancellation_reason: reason,
         })
         .eq('id', cancellingBooking.id)

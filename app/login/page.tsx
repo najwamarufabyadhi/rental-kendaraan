@@ -36,23 +36,22 @@ export default function LoginPage(){
             }
 
             // 2. Ambil data 'Role' user
-            const metadataRole = authData.user?.user_metadata?.role as 'customer' | 'vendor' | undefined
-            let userRole = metadataRole || 'customer'
+            const metadataRole = authData.user?.user_metadata?.role as 'customer' | 'vendor' | 'admin' | undefined
+            let userRole: 'customer' | 'vendor' | 'admin' = metadataRole || 'customer'
 
             try {
-                const { data: profile, error: profileError } = await supabase
+                const { data: profile } = await supabase
                     .from('profiles')
                     .select('role')
                     .eq('id', authData.user.id)
                     .maybeSingle()
 
-                if (profile?.role) {
+                if (profile?.role === 'admin' || profile?.role === 'vendor' || profile?.role === 'customer') {
                     userRole = profile.role
                 }
 
-                // Self-Healing: Jika saat daftar memilih 'vendor' tetapi di tabel database profiles
-                // tertulis 'customer' (karena default/trigger lama), otomatis perbaiki datanya di database
-                if (metadataRole && profile?.role !== metadataRole) {
+                // Self-Healing: Hanya sinkronkan jika bukan admin dan role di profiles belum sesuai pilihan daftar
+                if (metadataRole && profile?.role !== 'admin' && profile?.role !== metadataRole) {
                     userRole = metadataRole
                     await supabase.from('profiles').upsert({
                         id: authData.user.id,
@@ -66,7 +65,9 @@ export default function LoginPage(){
             }
 
             // 3. Arahkan ke halaman sesuai role
-            if (userRole === 'vendor') {
+            if (userRole === 'admin') {
+                router.push('/admin/vendors')
+            } else if (userRole === 'vendor') {
                 router.push('/vendor/dashboard')
             } else {
                 router.push('/dashboard')

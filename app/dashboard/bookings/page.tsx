@@ -19,6 +19,7 @@ interface CustomerBooking {
   deposit_amount: number
   pickup_location: string
   status: 'pending_payment' | 'confirmed' | 'in_use' | 'completed' | 'cancelled'
+  escrow_status?: 'unpaid' | 'held_by_platform' | 'released_to_vendor' | 'refunded_to_customer' | null
   payment_proof_url?: string | null
   cancellation_reason?: string | null
   handover_fuel_level?: string | null
@@ -389,35 +390,26 @@ export default function CustomerBookingsPage() {
                       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
                         <div>
                           <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                            <span>💳</span> Instruksi Pembayaran Sewa
+                            <span>🛡️</span> Pembayaran Aman via Escrow RentalHub
                           </p>
                           <p className="text-[11px] text-blue-800 mt-0.5">
-                            Silakan transfer total <strong>Rp {item.grand_total.toLocaleString('id-ID')}</strong> ke rekening mitra vendor:
+                            Transfer total <strong>Rp {item.grand_total.toLocaleString('id-ID')}</strong> ke Rekening Bersama Platform. Dana ditahan aman dan hanya diteruskan ke mitra rental setelah serah-terima unit.
                           </p>
-                          {item.vendors?.bank_name && item.vendors?.bank_account_number ? (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-mono font-bold text-slate-800 bg-white px-2.5 py-1 rounded border border-blue-200">
-                                {item.vendors.bank_name}: {item.vendors.bank_account_number}
-                                {item.vendors.bank_account_holder
-                                  ? ` a.n. ${item.vendors.bank_account_holder}`
-                                  : ''}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(item.vendors.bank_account_number || '')
-                                  showToast('Nomor rekening berhasil disalin!', 'success')
-                                }}
-                                className="px-2.5 py-1 text-[11px] font-bold bg-white text-[#0F52BA] border border-blue-200 hover:bg-blue-100 rounded-lg transition"
-                              >
-                                📋 Salin Rekening
-                              </button>
-                            </div>
-                          ) : (
-                            <p className="text-[11px] font-semibold text-amber-800 mt-1 bg-amber-50 inline-block px-2.5 py-1 rounded border border-amber-200">
-                              Rekening vendor belum tercantum. Silakan konfirmasi nomor rekening via tombol Chat WA Vendor di bawah.
-                            </p>
-                          )}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-mono font-bold text-slate-800 bg-white px-2.5 py-1 rounded border border-blue-200">
+                              BCA Escrow: 829-102-9988 a.n. RentalHub Escrow Bersama
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText('8291029988')
+                                showToast('Nomor rekening Escrow berhasil disalin!', 'success')
+                              }}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-white text-[#0F52BA] border border-blue-200 hover:bg-blue-100 rounded-lg transition"
+                            >
+                              📋 Salin Rekening
+                            </button>
+                          </div>
                         </div>
 
                         <div>
@@ -460,6 +452,20 @@ export default function CustomerBookingsPage() {
                           </div>
                         </div>
                       )}
+                    </div>
+                  )}
+
+                  {/* STATUS ESCROW PERLINDUNGAN DANA */}
+                  {item.status !== 'pending_payment' && (
+                    <div className="px-3.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center gap-2 bg-emerald-50/70 border-emerald-200 text-emerald-800">
+                      <span>🛡️</span>
+                      <span>
+                        {item.status === 'cancelled'
+                          ? 'Perlindungan Escrow: Dana yang telah dibayar dikembalikan ke penyewa.'
+                          : item.escrow_status === 'released_to_vendor' || item.status === 'completed'
+                          ? 'Escrow Selesai: Dana sewa telah diteruskan ke mitra rental & penyelesaian deposit tercatat.'
+                          : 'Perlindungan Escrow Aktif: Dana Anda ditahan aman oleh platform hingga serah-terima & pengembalian unit selesai.'}
+                      </span>
                     </div>
                   )}
 

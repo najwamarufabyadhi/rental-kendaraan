@@ -32,6 +32,7 @@ interface MarketplaceVehicle {
   vendors: {
     business_name: string
     city: string
+    verification_status?: string | null
   }
 }
 
@@ -80,7 +81,8 @@ export default function CustomerDashboard() {
           ),
           vendors (
             business_name,
-            city
+            city,
+            verification_status
           )
         `)
         .eq('is_active', true)
@@ -89,7 +91,10 @@ export default function CustomerDashboard() {
       if (error) {
         console.error('Error memuat katalog:', error.message)
       } else if (data) {
-        setVehicles(data as unknown as MarketplaceVehicle[])
+        const verifiedOnly = (data as unknown as MarketplaceVehicle[]).filter(
+          (v) => !v.vendors?.verification_status || v.vendors.verification_status === 'verified'
+        )
+        setVehicles(verifiedOnly)
       }
 
       // Ambil ringkasan rating unit (coba RPC aman terlebih dahulu, lalu fallback ke query bookings)
@@ -394,9 +399,17 @@ export default function CustomerDashboard() {
                           {item.with_driver ? 'Lepas Kunci / Supir' : 'Lepas Kunci'}
                         </strong>
                       </p>
-                      <p className="flex justify-between">
+                      <p className="flex justify-between items-center">
                         <span className="text-slate-400">Mitra Rental:</span>
-                        <span className="font-bold text-slate-700">{item.vendors?.business_name}</span>
+                        <span className="font-bold text-slate-700 flex items-center gap-1">
+                          {item.vendors?.business_name}
+                          <span
+                            title="Mitra Rental Terverifikasi"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200"
+                          >
+                            ✓ Terverifikasi
+                          </span>
+                        </span>
                       </p>
                     </div>
                   </div>

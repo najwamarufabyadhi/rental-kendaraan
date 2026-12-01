@@ -34,15 +34,16 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   const isDashboardRoute = pathname.startsWith('/dashboard')
   const isVendorRoute = pathname.startsWith('/vendor')
+  const isAdminRoute = pathname.startsWith('/admin')
 
-  if ((isDashboardRoute || isVendorRoute) && !user) {
+  if ((isDashboardRoute || isVendorRoute || isAdminRoute) && !user) {
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'
     loginUrl.searchParams.set('redirectTo', pathname)
     return NextResponse.redirect(loginUrl)
   }
 
-  if (user && (isDashboardRoute || isVendorRoute)) {
+  if (user && (isDashboardRoute || isVendorRoute || isAdminRoute)) {
     let userRole = user.user_metadata?.role as string | undefined
     const { data: profile } = await supabase
       .from('profiles')
@@ -54,16 +55,22 @@ export async function proxy(request: NextRequest) {
       userRole = profile.role
     }
 
-    if (isVendorRoute && userRole && userRole !== 'vendor') {
-      const customerUrl = request.nextUrl.clone()
-      customerUrl.pathname = '/dashboard'
-      return NextResponse.redirect(customerUrl)
+    if (isAdminRoute && userRole !== 'admin') {
+      const targetUrl = request.nextUrl.clone()
+      targetUrl.pathname = userRole === 'vendor' ? '/vendor/dashboard' : '/dashboard'
+      return NextResponse.redirect(targetUrl)
     }
 
-    if (isDashboardRoute && userRole === 'vendor') {
-      const vendorUrl = request.nextUrl.clone()
-      vendorUrl.pathname = '/vendor/dashboard'
-      return NextResponse.redirect(vendorUrl)
+    if (isVendorRoute && userRole && userRole !== 'vendor') {
+      const targetUrl = request.nextUrl.clone()
+      targetUrl.pathname = userRole === 'admin' ? '/admin/vendors' : '/dashboard'
+      return NextResponse.redirect(targetUrl)
+    }
+
+    if (isDashboardRoute && (userRole === 'vendor' || userRole === 'admin')) {
+      const targetUrl = request.nextUrl.clone()
+      targetUrl.pathname = userRole === 'admin' ? '/admin/vendors' : '/vendor/dashboard'
+      return NextResponse.redirect(targetUrl)
     }
   }
 

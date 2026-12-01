@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
     const { data: vehicle, error: vehicleError } = await supabase
       .from('vehicles')
-      .select('id, vendor_id, daily_rate, deposit_amount, status, vendors(address)')
+      .select('id, vendor_id, daily_rate, deposit_amount, status, vendors(address, verification_status)')
       .eq('id', vehicleId)
       .single()
 
@@ -65,6 +65,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'Kendaraan tidak ditemukan.' },
         { status: 404 }
+      )
+    }
+
+    const vendorObj = Array.isArray(vehicle.vendors)
+      ? vehicle.vendors[0]
+      : (vehicle.vendors as { address?: string; verification_status?: string } | null)
+
+    if (vendorObj?.verification_status && vendorObj.verification_status !== 'verified') {
+      return NextResponse.json(
+        { error: 'Mitra rental ini belum terverifikasi oleh Admin dan belum dapat menerima pesanan.' },
+        { status: 403 }
       )
     }
 
@@ -106,9 +117,7 @@ export async function POST(request: Request) {
       endDate,
     })
 
-    const vendorAddress = Array.isArray(vehicle.vendors)
-      ? vehicle.vendors[0]?.address
-      : (vehicle.vendors as { address?: string } | null)?.address
+    const vendorAddress = vendorObj?.address
 
     const resolvedPickupLocation =
       serviceType === 'with_driver'
@@ -130,6 +139,7 @@ export async function POST(request: Request) {
         grand_total: grandTotal,
         pickup_location: resolvedPickupLocation,
         status: 'pending_payment',
+        escrow_status: 'unpaid',
       })
       .select('id, grand_total, total_days, status')
       .single()
