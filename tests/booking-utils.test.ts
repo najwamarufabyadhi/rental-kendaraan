@@ -2,9 +2,11 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   calculateBookingTotals,
+  calculateRatingSummary,
   calculateRentalDays,
   formatWhatsAppPhone,
   hasDateRangeConflict,
+  maskReviewerName,
   validateBookingDates,
 } from '../lib/booking-utils.ts'
 
@@ -107,5 +109,29 @@ describe('formatWhatsAppPhone', () => {
     assert.equal(formatWhatsAppPhone('0812-3456-7890'), '6281234567890')
     assert.equal(formatWhatsAppPhone('81234567890'), '6281234567890')
     assert.equal(formatWhatsAppPhone('+62 812 3456 7890'), '6281234567890')
+  })
+})
+
+describe('calculateRatingSummary', () => {
+  it('calculates rounded average and count from valid ratings', () => {
+    assert.deepEqual(calculateRatingSummary([5, 4, 5, null, undefined]), {
+      averageRating: 4.7,
+      reviewCount: 3,
+    })
+  })
+
+  it('returns zero summary when no valid ratings exist', () => {
+    assert.deepEqual(calculateRatingSummary([null, 0, 6]), {
+      averageRating: 0,
+      reviewCount: 0,
+    })
+  })
+})
+
+describe('maskReviewerName', () => {
+  it('masks last name while keeping first name readable', () => {
+    assert.equal(maskReviewerName('Budi Santoso'), 'Budi S.')
+    assert.equal(maskReviewerName('Andi'), 'Andi')
+    assert.equal(maskReviewerName(''), 'Penyewa Terverifikasi')
   })
 })

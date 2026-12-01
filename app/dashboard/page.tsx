@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { calculateRatingSummary } from '@/lib/booking-utils'
 
 interface VehicleImage {
   image_url: string
@@ -35,6 +36,7 @@ export default function CustomerDashboard() {
   const supabase = createClient()
 
   const [vehicles, setVehicles] = useState<MarketplaceVehicle[]>([])
+  const [ratingMap, setRatingMap] = useState<Record<string, { averageRating: number; reviewCount: number }>>({})
   const [loading, setLoading] = useState(true)
 
   // State untuk filter pencarian
@@ -82,6 +84,40 @@ export default function CustomerDashboard() {
       } else if (data) {
         setVehicles(data as unknown as MarketplaceVehicle[])
       }
+
+      // Ambil ringkasan rating unit (coba RPC aman terlebih dahulu, lalu fallback ke query bookings)
+      const { data: rpcRatings, error: rpcError } = await supabase.rpc('get_vehicle_rating_summaries')
+      if (!rpcError && Array.isArray(rpcRatings)) {
+        const mapped: Record<string, { averageRating: number; reviewCount: number }> = {}
+        rpcRatings.forEach((row: { vehicle_id: string; average_rating: number; review_count: number }) => {
+          mapped[row.vehicle_id] = {
+            averageRating: Number(row.average_rating) || 0,
+            reviewCount: Number(row.review_count) || 0,
+          }
+        })
+        setRatingMap(mapped)
+      } else {
+        const { data: rawRatings } = await supabase
+          .from('bookings')
+          .select('vehicle_id, rating')
+          .not('rating', 'is', null)
+
+        if (rawRatings) {
+          const grouped: Record<string, number[]> = {}
+          rawRatings.forEach((row: { vehicle_id: string; rating: number | null }) => {
+            if (typeof row.rating === 'number') {
+              if (!grouped[row.vehicle_id]) grouped[row.vehicle_id] = []
+              grouped[row.vehicle_id].push(row.rating)
+            }
+          })
+          const mapped: Record<string, { averageRating: number; reviewCount: number }> = {}
+          Object.entries(grouped).forEach(([vid, list]) => {
+            mapped[vid] = calculateRatingSummary(list)
+          })
+          setRatingMap(mapped)
+        }
+      }
+
       setLoading(false)
     }
 
@@ -211,6 +247,7 @@ export default function CustomerDashboard() {
                 || item.vehicle_images?.[0]?.image_url
                 || item.image_url
               const photoCount = item.vehicle_images?.length || (item.image_url ? 1 : 0)
+              const ratingSummary = ratingMap[item.id]
 
               return (
                 <div
@@ -252,6 +289,21 @@ export default function CustomerDashboard() {
                     <h2 className="text-lg font-black text-slate-900 mt-2 line-clamp-1">
                       {item.brand} {item.model}
                     </h2>
+
+                    <div className="mt-1.5 flex items-center gap-2">
+                      {ratingSummary && ratingSummary.reviewCount > 0 ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                          ★ {ratingSummary.averageRating.toFixed(1)}
+                          <span className="text-amber-600/80 font-medium">
+                            ({ratingSummary.reviewCount} ulasan)
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                          ★ Unit Baru
+                        </span>
+                      )}
+                    </div>
 
                     {/* Info Layanan & Vendor */}
                     <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1">

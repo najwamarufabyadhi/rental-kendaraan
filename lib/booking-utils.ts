@@ -98,3 +98,39 @@ export function formatWhatsAppPhone(phone: string): string {
   if (clean.startsWith('8')) return `62${clean}`
   return clean
 }
+
+/**
+ * Menghitung rata-rata rating (1 angka desimal) dan jumlah ulasan valid (1..5).
+ */
+export function calculateRatingSummary(
+  ratings: Array<number | null | undefined>
+): { averageRating: number; reviewCount: number } {
+  const valid = ratings.filter(
+    (r): r is number => typeof r === 'number' && Number.isFinite(r) && r >= 1 && r <= 5
+  )
+
+  if (valid.length === 0) {
+    return { averageRating: 0, reviewCount: 0 }
+  }
+
+  const sum = valid.reduce((acc, val) => acc + val, 0)
+  const averageRating = Math.round((sum / valid.length) * 10) / 10
+
+  return {
+    averageRating,
+    reviewCount: valid.length,
+  }
+}
+
+/**
+ * Menyamarkan nama belakang penyewa untuk privasi di daftar ulasan publik.
+ * Contoh: "Budi Santoso" -> "Budi S."
+ */
+export function maskReviewerName(name?: string | null): string {
+  const trimmed = (name || '').trim()
+  if (!trimmed) return 'Penyewa Terverifikasi'
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) return parts[0]
+  return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`
+}
+

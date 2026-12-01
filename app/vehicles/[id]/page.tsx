@@ -6,6 +6,8 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useToast } from '@/components/ToastProvider'
 import { AvailabilityCalendar } from '@/components/AvailabilityCalendar'
+import { VehicleReviewsSection, type VehicleReviewItem } from '@/components/VehicleReviewsSection'
+import { calculateRatingSummary } from '@/lib/booking-utils'
 
 interface VehicleImage {
   id: string
@@ -49,6 +51,7 @@ function VehicleBookingContent() {
 
   // State Jadwal yang Sudah Dibooking (dari tabel bookings)
   const [bookedDates, setBookedDates] = useState<string[]>([])
+  const [reviews, setReviews] = useState<VehicleReviewItem[]>([])
 
   // State Kalender Visual (Bulan & Tahun saat ini)
   const [calendarYear, setCalendarYear] = useState(2026)
@@ -120,6 +123,36 @@ function VehicleBookingContent() {
         setBookedDates(Array.from(datesSet))
       }
 
+      // 3. Ambil daftar ulasan & rating untuk kendaraan ini
+      const { data: rpcReviews, error: rpcReviewsError } = await supabase.rpc('get_vehicle_reviews', {
+        p_vehicle_id: vehicleId,
+      })
+
+      if (!rpcReviewsError && Array.isArray(rpcReviews)) {
+        setReviews(rpcReviews as VehicleReviewItem[])
+      } else {
+        const { data: rawReviews } = await supabase
+          .from('bookings')
+          .select('id, rating, review_comment, created_at, profiles(full_name)')
+          .eq('vehicle_id', vehicleId)
+          .not('rating', 'is', null)
+          .order('created_at', { ascending: false })
+
+        if (rawReviews) {
+          const formatted = rawReviews.map((row: any) => {
+            const profileObj = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+            return {
+              id: row.id,
+              rating: row.rating,
+              review_comment: row.review_comment,
+              created_at: row.created_at,
+              reviewer_name: profileObj?.full_name || null,
+            } as VehicleReviewItem
+          })
+          setReviews(formatted)
+        }
+      }
+
       setLoading(false)
     }
 
@@ -146,6 +179,7 @@ function VehicleBookingContent() {
     : (vehicle?.image_url ? [vehicle.image_url] : [])
 
   const activePhoto = galleryImages[selectedPhotoIndex] || galleryImages[0]
+  const ratingSummary = calculateRatingSummary(reviews.map((r) => r.rating))
 
   // Navigasi Bulan Kalender
   const handlePrevMonth = () => {
@@ -321,9 +355,16 @@ function VehicleBookingContent() {
             )}
 
             <div>
-              <h1 className="text-2xl md:text-3xl font-black text-slate-900">
-                {vehicle.brand} {vehicle.model} ({vehicle.year})
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-2xl md:text-3xl font-black text-slate-900">
+                  {vehicle.brand} {vehicle.model} ({vehicle.year})
+                </h1>
+                {ratingSummary.reviewCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-xl">
+                    ★ {ratingSummary.averageRating.toFixed(1)} ({ratingSummary.reviewCount} ulasan)
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 mt-1">
                 Nomor Plat: <span className="font-mono font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{vehicle.plate_number}</span>
               </p>
@@ -506,6 +547,9 @@ function VehicleBookingContent() {
             </div>
           </div>
         </div>
+
+        {/* Bagian Ulasan & Rating Pelanggan */}
+        <VehicleReviewsSection reviews={reviews} />
       </div>
     </div>
   )
